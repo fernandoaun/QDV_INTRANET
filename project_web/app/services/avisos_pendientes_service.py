@@ -152,7 +152,7 @@ def _epp(app: Any, user: User, mails: set[str]) -> list[dict[str, Any]]:
         campos = {"fecha": ctx["hoy"], "cantidad": sol.cantidad, "talle": sol.talle or "", **ctx["pre"]}
         faltan = [c for c, falta in (("emp_dni", ctx["falta_dni"]), ("epp_descripcion_puesto", ctx["falta_puesto"])) if falta]
         if ctx["anterior"] is not None:
-            faltan.append("prenda_anterior_devuelta (confirmar que devolvió la anterior: «1»)")
+            campos["prenda_anterior_devuelta"] = ""  # «1» si devolvió la anterior; vacío = adicional
         out.append(_item(f"{accion_svc.EPP_PEDIDO}:{sol.id}",
                          f"Pedido de EPP de {sol.empleado.nombre_completo if sol.empleado else '—'}",
                          eps._detalle(sol) + (f" · {sol.comentario}" if sol.comentario else ""),

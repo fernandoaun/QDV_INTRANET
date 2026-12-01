@@ -248,3 +248,20 @@ def maybe_notify_entrega_epp_pendiente(entrega: PersonalEntregaEpp) -> tuple[boo
     except RuntimeError:
         return True, ""
     return notify_entrega_epp_registrada(app, entrega)
+
+
+def maybe_notify_entregas_epp_pendientes(entregas: list[PersonalEntregaEpp]) -> tuple[bool, str]:
+    """Un solo aviso al empleado por todas las entregas pendientes registradas juntas."""
+    entregas = [en for en in entregas if (en.estado or "").strip() == "pendiente"]
+    if not entregas:
+        return True, ""
+    try:
+        from flask import current_app
+
+        app = current_app._get_current_object()
+    except RuntimeError:
+        return True, ""
+    emp = entregas[0].empleado
+    if emp is None:
+        return False, "Empleado no encontrado."
+    return _send_to_empleado(app, empleado=emp, entregas=entregas, es_recordatorio=False)

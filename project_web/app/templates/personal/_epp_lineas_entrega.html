@@ -1,0 +1,100 @@
+{# Líneas de una entrega de ropa/EPP: se puede entregar más de un ítem, o el mismo ítem más de una vez.
+   Requiere: lineas_items (catálogo activo), lineas_cat_labels ({categoria: etiqueta}) y
+   opcionalmente lineas_pre = {"item_id", "talle", "cantidad"} para precargar la primera línea. #}
+{% set pre = lineas_pre or {} %}
+{% macro linea_epp(pre) %}
+<div class="epp-linea border rounded p-2 mb-2">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label">Ítem *</label>
+      <select class="form-select" name="item_id" required>
+        <option value="">Seleccionar…</option>
+        {% for cat_key, cat_lbl in lineas_cat_labels.items() %}
+        {% set cat_items = lineas_items|selectattr('categoria', 'equalto', cat_key)|list %}
+        {% if cat_items %}
+        <optgroup label="{{ cat_lbl }}">
+          {% for it in cat_items %}
+          <option value="{{ it.id }}" {% if pre.item_id == it.id %}selected{% endif %}>{{ it.nombre }}</option>
+          {% endfor %}
+        </optgroup>
+        {% endif %}
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-1">
+      <label class="form-label">Talle</label>
+      <input type="text" class="form-control" name="talle" value="{{ pre.talle or '' }}">
+    </div>
+    <div class="col-6 col-md-1">
+      <label class="form-label">Cant. *</label>
+      <input type="number" class="form-control" name="cantidad" value="{{ pre.cantidad or 1 }}" min="1" required>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label">Tipo / Modelo *</label>
+      <input type="text" class="form-control" name="tipo_modelo" maxlength="128" required>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label">Marca *</label>
+      <input type="text" class="form-control" name="marca" maxlength="128" required>
+    </div>
+    <div class="col-6 col-md-1">
+      <label class="form-label">Certif. *</label>
+      <select class="form-select" name="certificacion" required>
+        <option value="">—</option>
+        <option value="SI">SI</option>
+        <option value="NO">NO</option>
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label">¿Devolvió la anterior?</label>
+      <div class="d-flex gap-1">
+        <select class="form-select" name="prenda_anterior_devuelta">
+          <option value="">No, es adicional</option>
+          <option value="1">Sí</option>
+        </select>
+        <button type="button" class="btn btn-outline-danger epp-linea-quitar" title="Quitar este ítem" aria-label="Quitar este ítem"><i class="bi bi-x-lg"></i></button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endmacro %}
+<div class="col-12">
+  <div class="epp-lineas">{{ linea_epp(pre) }}</div>
+  <template class="epp-linea-tpl">{{ linea_epp({}) }}</template>
+  <button type="button" class="btn btn-outline-primary btn-sm epp-linea-agregar"><i class="bi bi-plus-lg me-1"></i>Agregar otro EPP</button>
+  <div class="form-text">Podés entregar varios a la misma persona, del mismo EPP o de otros. Si devolvió la prenda anterior, marcá «Sí»; si no, queda como adicional.</div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var scripts = document.getElementsByTagName("script");
+  var form = scripts[scripts.length - 1].closest("form");
+  if (!form) return;
+  var cont = form.querySelector(".epp-lineas");
+  var tpl = form.querySelector(".epp-linea-tpl");
+  function refresh() {
+    var filas = cont.querySelectorAll(".epp-linea");
+    filas.forEach(function (f) { f.querySelector(".epp-linea-quitar").hidden = filas.length < 2; });
+  }
+  form.querySelector(".epp-linea-agregar").addEventListener("click", function () {
+    var ultima = cont.querySelector(".epp-linea:last-child");
+    var nueva = tpl.content.firstElementChild.cloneNode(true);
+    // Copia marca / modelo / certificación de la línea anterior: suele ser el mismo producto.
+    if (ultima) {
+      ["tipo_modelo", "marca", "certificacion", "item_id", "talle"].forEach(function (n) {
+        nueva.querySelector('[name="' + n + '"]').value = ultima.querySelector('[name="' + n + '"]').value;
+      });
+    }
+    cont.appendChild(nueva);
+    refresh();
+    nueva.querySelector('[name="item_id"]').focus();
+  });
+  cont.addEventListener("click", function (ev) {
+    var btn = ev.target.closest(".epp-linea-quitar");
+    if (!btn || cont.querySelectorAll(".epp-linea").length < 2) return;
+    btn.closest(".epp-linea").remove();
+    refresh();
+  });
+  refresh();
+})();
+</script>

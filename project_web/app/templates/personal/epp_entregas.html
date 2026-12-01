@@ -36,49 +36,24 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-md-3">
-        <label class="form-label">Ítem *</label>
-        <select class="form-select" name="item_id" required>
-          <option value="">Seleccionar…</option>
-          {% for cat_key, cat_lbl in categoria_labels.items() %}
-          {% set cat_items = items|selectattr('categoria', 'equalto', cat_key)|list %}
-          {% if cat_items %}
-          <optgroup label="{{ cat_lbl }}">
-            {% for it in cat_items %}
-            <option value="{{ it.id }}" {% if pedido and pedido.item_id == it.id %}selected{% endif %}>{{ it.nombre }}</option>
-            {% endfor %}
-          </optgroup>
-          {% endif %}
-          {% endfor %}
-        </select>
-      </div>
       <div class="col-md-2">
         <label class="form-label">Fecha de entrega *</label>
         <input type="date" class="form-control" name="fecha" value="{{ fecha_operativa_hoy }}" required>
       </div>
-      <div class="col-md-2">
-        <label class="form-label">Talle</label>
-        <input type="text" class="form-control" name="talle" value="{{ pedido.talle if pedido else '' }}">
-      </div>
-      <div class="col-md-1">
-        <label class="form-label">Cant. *</label>
-        <input type="number" class="form-control" name="cantidad" value="{{ pedido.cantidad if pedido else 1 }}" min="1" required>
-      </div>
-      {% set epp_empleados = {} %}{% for e in empleados %}{% set _ = epp_empleados.update({e.id: {"dni": e.dni or "", "puesto_ok": (e.epp_descripcion_puesto or e.puesto or "")|trim != "", "asignados": asignados_por_empleado.get(e.id, [])}}) %}{% endfor %}
-      {% set epp_empleado_fijo = none %}
-      {% include "personal/_epp_campos_constancia.html" %}
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label class="form-label">Observaciones</label>
         <input type="text" class="form-control" name="observaciones">
       </div>
-      <div class="col-md-3">
-        <div class="form-check mt-4">
-          <input class="form-check-input" type="checkbox" value="1" name="prenda_anterior_devuelta" id="prendaAnteriorDevuelta">
-          <label class="form-check-label" for="prendaAnteriorDevuelta">Prenda anterior recibida</label>
-        </div>
-        <div class="form-text">Marcá esta casilla solo si el empleado entregó la prenda anterior. Es obligatorio cuando ya tenía ese ítem confirmado. La entrega quedará pendiente hasta que el empleado la confirme desde su usuario.</div>
+      {% set lineas_items = items %}{% set lineas_cat_labels = categoria_labels %}
+      {% set lineas_pre = {"item_id": pedido.item_id, "talle": pedido.talle, "cantidad": pedido.cantidad} if pedido else {} %}
+      {% include "personal/_epp_lineas_entrega.html" %}
+      {% set epp_empleados = {} %}{% for e in empleados %}{% set _ = epp_empleados.update({e.id: {"dni": e.dni or "", "puesto_ok": (e.epp_descripcion_puesto or e.puesto or "")|trim != "", "asignados": asignados_por_empleado.get(e.id, [])}}) %}{% endfor %}
+      {% set epp_empleado_fijo = none %}
+      {% include "personal/_epp_campos_constancia.html" %}
+      <div class="col-12 d-flex justify-content-between align-items-center">
+        <div class="form-text m-0">Los ítems de ropa y EPP quedan pendientes hasta que el empleado confirme que los recibió.</div>
+        <button type="submit" class="btn btn-primary">Registrar entrega</button>
       </div>
-      <div class="col-md-1"><button type="submit" class="btn btn-primary w-100">Registrar</button></div>
     </form>
     {% endif %}
   </div>

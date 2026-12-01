@@ -1028,99 +1028,124 @@ def _aplicar_encabezado_constancia_epp(emp: EmpleadoPersonal, enc: dict[str, Any
         db.session.add(PersonalEppAsignacion(empleado_id=emp.id, item_id=item_id))
 
 
+_CAMPOS_LINEA_EPP = ("item_id", "talle", "cantidad", "tipo_modelo", "marca", "certificacion", "prenda_anterior_devuelta")
+
+
+def _lineas_entrega_epp(data: Any) -> list[dict[str, str]]:
+    """Una entrega puede llevar varios ítems (o el mismo ítem más de una vez): el formulario manda
+    cada campo de línea repetido, en el mismo orden. Con un dict común es una sola línea."""
+    getlist = getattr(data, "getlist", None)
+    cols: dict[str, list[str]] = {}
+    for campo in _CAMPOS_LINEA_EPP:
+        if getlist is not None:
+            vals = getlist(campo)
+        else:
+            v = data.get(campo)
+            vals = v if isinstance(v, list) else ([] if v is None else [v])
+        cols[campo] = [str(x or "") for x in vals]
+    n = len(cols["item_id"])
+    if n <= 1:
+        # Una sola línea: el checkbox de devolución puede no venir (casilla sin marcar).
+        return [{c: (cols[c][0] if cols[c] else "") for c in _CAMPOS_LINEA_EPP}]
+    return [{c: (cols[c][i] if i < len(cols[c]) else "") for c in _CAMPOS_LINEA_EPP} for i in range(n)]
+
+
 def save_entrega_epp(
-    data: dict[str, Any],
+    data: Any,
     *,
     user_id: int | None = None,
 ) -> tuple[bool, str]:
     emp_id_raw = (data.get("empleado_id") or "").strip()
-    item_id_raw = (data.get("item_id") or "").strip()
-    if not emp_id_raw.isdigit() or not item_id_raw.isdigit():
+    if not emp_id_raw.isdigit():
         return False, "Empleado e ítem son obligatorios."
     emp = db.session.get(EmpleadoPersonal, int(emp_id_raw))
-    item = db.session.get(PersonalEppItem, int(item_id_raw))
-    if emp is None or item is None:
+    if emp is None:
         return False, "Empleado o ítem no encontrado."
+    lineas_raw = _lineas_entrega_epp(data)
+    if not any(ln["item_id"].strip() for ln in lineas_raw):
+        return False, "Empleado e ítem son obligatorios."
     try_auto_link_empleado_user(emp, commit=False)
     fecha = parse_iso_date(data.get("fecha"))
-    cant_raw = (data.get("cantidad") or "").strip()
-    cantidad = int(cant_raw) if cant_raw.isdigit() and int(cant_raw) > 0 else 0
+    observaciones = (data.get("observaciones") or "").strip()[:2000]
+    varias = len(lineas_raw) > 1
 
     # La constancia Res. 299/11 tiene que quedar completa: todos sus datos son obligatorios.
-    tipo_modelo = (data.get("tipo_modelo") or "").strip()[:128]
-    marca = (data.get("marca") or "").strip()[:128]
-    certificacion = (data.get("certificacion") or "").strip().upper()
-    faltan = [
-        nombre
-        for nombre, ok in (
-            ("fecha de entrega", fecha is not None),
-            ("cantidad", cantidad > 0),
-            ("tipo / modelo", bool(tipo_modelo)),
-            ("marca", bool(marca)),
-            ("si posee certificación (SI / NO)", certificacion in ("SI", "NO")),
-        )
-        if not ok
-    ]
+    faltan: list[str] = [] if fecha is not None else ["fecha de entrega"]
+    lineas: list[dict[str, Any]] = []
+    for n, ln in enumerate(lineas_raw, start=1):
+        item_raw = ln["item_id"].strip()
+        item = db.session.get(PersonalEppItem, int(item_raw)) if item_raw.isdigit() else None
+        cant_raw = ln["cantidad"].strip()
+        cantidad = int(cant_raw) if cant_raw.isdigit() and int(cant_raw) > 0 else 0
+        tipo_modelo = ln["tipo_modelo"].strip()[:128]
+        marca = ln["marca"].strip()[:128]
+        certificacion = ln["certificacion"].strip().upper()
+        falta_ln = [
+            nombre
+            for nombre, ok in (
+                ("ítem", item is not None),
+                ("cantidad", cantidad > 0),
+                ("tipo / modelo", bool(tipo_modelo)),
+                ("marca", bool(marca)),
+                ("si posee certificación (SI / NO)", certificacion in ("SI", "NO")),
+            )
+            if not ok
+        ]
+        faltan += [f"{f} (línea {n})" if varias else f for f in falta_ln]
+        lineas.append({
+            "item": item, "cantidad": cantidad, "talle": ln["talle"].strip()[:32],
+            "tipo_modelo": tipo_modelo, "marca": marca, "certificacion": certificacion,
+            "devuelta": _checkbox_truthy(ln["prenda_anterior_devuelta"]),
+        })
     encabezado, faltan_enc = _encabezado_constancia_epp(emp, data)
     faltan += faltan_enc
     if faltan:
         return False, "Para que la constancia quede completa falta: " + ", ".join(faltan) + "."
 
-    requiere_workflow = item_epp_requiere_workflow(item)
-    if requiere_workflow:
-        pendiente = entrega_epp_pendiente_empleado_item(emp.id, item.id)
-        if pendiente is not None:
-            return (
-                False,
-                "Hay una entrega pendiente de confirmación para este ítem. "
-                "El empleado debe confirmarla desde su usuario antes de registrar otra.",
-            )
-    anterior = ultima_entrega_confirmada_empleado_item(emp.id, item.id) if requiere_workflow else None
-    prenda_devuelta = _checkbox_truthy(data.get("prenda_anterior_devuelta"))
-    if anterior is not None and not prenda_devuelta:
-        return (
-            False,
-            f"Debe registrarse la devolución de la prenda anterior ({anterior.item.nombre}, "
-            f"entrega del {anterior.fecha.strftime('%d/%m/%Y')}).",
+    # Se puede entregar más de uno, del mismo ítem o de otros, aunque haya entregas sin confirmar.
+    # Si el empleado devuelve la prenda anterior se vincula; si no, la nueva es adicional.
+    entregas: list[PersonalEntregaEpp] = []
+    avisos_stock: list[str] = []
+    from app.services import epp_stock_service
+
+    for ln in lineas:
+        item = ln["item"]
+        requiere_workflow = item_epp_requiere_workflow(item)
+        anterior = (
+            ultima_entrega_confirmada_empleado_item(emp.id, item.id)
+            if requiere_workflow and ln["devuelta"]
+            else None
         )
-
-    if requiere_workflow:
-        estado = "pendiente"
-        confirmada_at = None
-        confirmada_by = None
-    else:
-        estado = "confirmada"
-        confirmada_at = datetime.now(timezone.utc)
-        confirmada_by = user_id
-
-    entrega = PersonalEntregaEpp(
-        empleado_id=emp.id,
-        item_id=item.id,
-        fecha=fecha,
-        talle=(data.get("talle") or "").strip()[:32],
-        cantidad=cantidad,
-        observaciones=(data.get("observaciones") or "").strip()[:2000],
-        tipo_modelo=tipo_modelo,
-        marca=marca,
-        certificacion=certificacion,
-        estado=estado,
-        prenda_anterior_devuelta=prenda_devuelta,
-        prenda_anterior_entrega_id=anterior.id if anterior is not None else None,
-        confirmada_at=confirmada_at,
-        confirmada_by_user_id=confirmada_by,
-        created_by_id=user_id,
-    )
-    db.session.add(entrega)
+        entrega = PersonalEntregaEpp(
+            empleado_id=emp.id,
+            item_id=item.id,
+            fecha=fecha,
+            talle=ln["talle"],
+            cantidad=ln["cantidad"],
+            observaciones=observaciones,
+            tipo_modelo=ln["tipo_modelo"],
+            marca=ln["marca"],
+            certificacion=ln["certificacion"],
+            estado="pendiente" if requiere_workflow else "confirmada",
+            prenda_anterior_devuelta=anterior is not None,
+            prenda_anterior_entrega_id=anterior.id if anterior is not None else None,
+            confirmada_at=None if requiere_workflow else datetime.now(timezone.utc),
+            confirmada_by_user_id=None if requiere_workflow else user_id,
+            created_by_id=user_id,
+        )
+        db.session.add(entrega)
+        db.session.flush()
+        entregas.append(entrega)
+        # La entrega descuenta sola del stock de EPP (si no hay, se registra igual y se avisa).
+        aviso = epp_stock_service.descontar_entrega(entrega, user_id)
+        if aviso:
+            avisos_stock.append(aviso)
     _aplicar_encabezado_constancia_epp(emp, encabezado)
     db.session.flush()
     if (data.get("solicitud_id") or "").strip():
         from app.services import epp_pedidos_service
 
-        epp_pedidos_service.marcar_entregada(data.get("solicitud_id"), entrega.id, emp.id, user_id)
-    # La entrega descuenta sola del stock de EPP (si no hay, se registra igual y se avisa).
-    from app.services import epp_stock_service
-
-    aviso_stock = epp_stock_service.descontar_entrega(entrega, user_id)
+        epp_pedidos_service.marcar_entregada(data.get("solicitud_id"), entregas[0].id, emp.id, user_id)
     try:
         db.session.commit()
     except Exception as exc:
@@ -1132,17 +1157,20 @@ def save_entrega_epp(
                 "No se pudo guardar la entrega. Ejecutá «flask db upgrade» en el servidor para aplicar las migraciones de Personal.",
             )
         return False, "No se pudo guardar la entrega. Revisá los datos o contactá al administrador."
-    if requiere_workflow:
-        from app.services.personal_epp_reminder_service import maybe_notify_entrega_epp_pendiente
+    aviso_stock = " ".join(avisos_stock)
+    base = "Entrega registrada." if len(entregas) == 1 else f"Entrega registrada ({len(entregas)} ítems)."
+    pendientes = [en for en in entregas if en.estado == "pendiente"]
+    if pendientes:
+        from app.services.personal_epp_reminder_service import maybe_notify_entregas_epp_pendientes
 
-        mail_ok, mail_detail = maybe_notify_entrega_epp_pendiente(entrega)
-        base_msg = "Entrega registrada. El empleado debe confirmarla desde su usuario."
+        mail_ok, mail_detail = maybe_notify_entregas_epp_pendientes(pendientes)
+        base_msg = base + " El empleado debe confirmarla desde su usuario."
         if aviso_stock:
             base_msg += f" {aviso_stock}"
         if not mail_ok and mail_detail:
             return True, f"{base_msg} Aviso por correo: {mail_detail}"
         return True, base_msg
-    return True, "Entrega registrada." + (f" {aviso_stock}" if aviso_stock else "")
+    return True, base + (f" {aviso_stock}" if aviso_stock else "")
 
 
 def confirmar_entrega_epp(entrega_id: int, *, user_id: int) -> tuple[bool, str]:

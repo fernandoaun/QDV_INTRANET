@@ -181,8 +181,8 @@
       </div>
       {% if ctx.anterior %}
       <div class="form-check mb-2">
-        <input class="form-check-input" type="checkbox" name="prenda_anterior_devuelta" value="1" id="prendaAnt" required>
-        <label class="form-check-label small" for="prendaAnt">Devolvió la prenda anterior (entrega del {{ ctx.anterior.fecha.strftime('%d/%m/%Y') }})</label>
+        <input class="form-check-input" type="checkbox" name="prenda_anterior_devuelta" value="1" id="prendaAnt">
+        <label class="form-check-label small" for="prendaAnt">Devolvió la prenda anterior (entrega del {{ ctx.anterior.fecha.strftime('%d/%m/%Y') }}). Sin marcar, la nueva queda como adicional.</label>
       </div>
       {% endif %}
       <button type="submit" class="btn btn-success btn-lg w-100">Registrar la entrega</button>

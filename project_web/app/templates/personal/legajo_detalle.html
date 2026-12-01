@@ -79,50 +79,24 @@
       {% include "_csrf.html" %}
       <input type="hidden" name="action" value="entrega_epp">
       <input type="hidden" name="tab" value="epp">
-      <div class="col-md-3">
-        <label class="form-label">Ítem</label>
-        <select class="form-select" name="item_id" required>
-          <option value="">Seleccionar…</option>
-          {% for cat_key, cat_lbl in categoria_epp_labels.items() %}
-          {% set cat_items = items_epp|selectattr('categoria', 'equalto', cat_key)|list %}
-          {% if cat_items %}
-          <optgroup label="{{ cat_lbl }}">
-            {% for it in cat_items %}
-            <option value="{{ it.id }}">{{ it.nombre }}</option>
-            {% endfor %}
-          </optgroup>
-          {% endif %}
-          {% endfor %}
-        </select>
-      </div>
       <div class="col-md-2">
         <label class="form-label">Fecha de entrega *</label>
         <input type="date" class="form-control" name="fecha" value="{{ fecha_operativa_hoy }}" required>
       </div>
-      <div class="col-md-2">
-        <label class="form-label">Talle</label>
-        <input type="text" class="form-control" name="talle">
+      <div class="col-md-4">
+        <label class="form-label">Observaciones</label>
+        <input type="text" class="form-control" name="observaciones">
       </div>
-      <div class="col-md-1">
-        <label class="form-label">Cant. *</label>
-        <input type="number" class="form-control" name="cantidad" value="1" min="1" required>
-      </div>
+      {% set lineas_items = items_epp %}{% set lineas_cat_labels = categoria_epp_labels %}{% set lineas_pre = {} %}
+      {% include "personal/_epp_lineas_entrega.html" %}
       {% set items = items_epp %}
       {% set epp_empleados = {empleado.id: {"dni": empleado.dni or "", "puesto_ok": (empleado.epp_descripcion_puesto or empleado.puesto or "")|trim != "", "asignados": epp_asignados_ids|default([])}} %}
       {% set epp_empleado_fijo = empleado.id %}
       {% include "personal/_epp_campos_constancia.html" %}
-      <div class="col-md-3">
-        <label class="form-label">Observaciones</label>
-        <input type="text" class="form-control" name="observaciones">
+      <div class="col-12 d-flex justify-content-between align-items-center">
+        <div class="form-text m-0">Quedan pendientes hasta que el empleado confirme desde su usuario.</div>
+        <button type="submit" class="btn btn-primary">Registrar entrega</button>
       </div>
-      <div class="col-md-3">
-        <div class="form-check mt-4">
-          <input class="form-check-input" type="checkbox" value="1" name="prenda_anterior_devuelta" id="prendaAnteriorDevueltaLegajo">
-          <label class="form-check-label" for="prendaAnteriorDevueltaLegajo">Prenda anterior recibida</label>
-        </div>
-        <div class="form-text">Marcá si recibiste la prenda anterior. Obligatorio si ya tenía este ítem confirmado. Quedará pendiente hasta que el empleado confirme desde su usuario.</div>
-      </div>
-      <div class="col-md-1"><button type="submit" class="btn btn-primary w-100">Registrar</button></div>
     </form>
     {% endif %}
   </div>

@@ -204,9 +204,12 @@ def test_entrega_epp_workflow_devolucion_y_confirmacion(auth_client, app):
     )
     assert r.status_code in (302, 303)
 
+    # Sin devolver la anterior también se registra: queda como adicional, sin prenda anterior vinculada.
     with app.app_context():
         pendientes = ps.list_entregas_epp_pendientes_empleado(emp_id)
-        assert len(pendientes) == 0
+        assert len(pendientes) == 1
+        assert pendientes[0].prenda_anterior_entrega_id is None
+        adicional_id = pendientes[0].id
 
     r = auth_client.post(
         "/personal/epp/entregas",
@@ -225,8 +228,11 @@ def test_entrega_epp_workflow_devolucion_y_confirmacion(auth_client, app):
 
     with app.app_context():
         pendientes = ps.list_entregas_epp_pendientes_empleado(emp_id)
-        assert len(pendientes) == 1
-        entrega_id = pendientes[0].id
+        assert len(pendientes) == 2
+        con_devolucion = [en for en in pendientes if en.id != adicional_id]
+        assert con_devolucion[0].prenda_anterior_devuelta is True
+        assert con_devolucion[0].prenda_anterior_entrega_id is not None
+        entrega_id = con_devolucion[0].id
 
     r = auth_client.get("/personal/mis-entregas-epp")
     assert r.status_code == 200
@@ -246,7 +252,7 @@ def test_entrega_epp_workflow_devolucion_y_confirmacion(auth_client, app):
         assert entrega is not None
         assert entrega.estado == "confirmada"
         assert entrega.confirmada_by_user_id == admin_id
-        assert ps.list_entregas_epp_pendientes_empleado(emp_id) == []
+        assert [en.id for en in ps.list_entregas_epp_pendientes_empleado(emp_id)] == [adicional_id]
 
 
 def test_mis_entregas_epp_sin_checkbox_muestra_aviso(auth_client, app):
@@ -423,7 +429,7 @@ def test_run_entrega_epp_reminders_agrupa_por_empleado(app, monkeypatch):
         assert "2 entregas" in sent[0]["asunto"]
 
 
-def test_entrega_epp_sin_devolucion_rechazada(auth_client, app):
+def test_entrega_epp_sin_devolucion_queda_adicional(auth_client, app):
     from app.extensions import db
     from app.models import EmpleadoPersonal, PersonalEppItem, User
     from app.services import personal_service as ps
@@ -461,7 +467,63 @@ def test_entrega_epp_sin_devolucion_rechazada(auth_client, app):
     assert r.status_code in (302, 303)
 
     with app.app_context():
-        assert ps.list_entregas_epp_pendientes_empleado(emp_id) == []
+        pendientes = ps.list_entregas_epp_pendientes_empleado(emp_id)
+        assert len(pendientes) == 1
+        assert pendientes[0].prenda_anterior_entrega_id is None
+        assert pendientes[0].prenda_anterior_devuelta is False
+
+
+def test_entrega_epp_varios_items_en_una_entrega(auth_client, app):
+    """Se pueden entregar varios a la misma persona: el mismo EPP dos veces y otro distinto,
+    aunque ya tenga entregas pendientes de confirmar."""
+    from werkzeug.datastructures import MultiDict
+
+    from app.extensions import db
+    from app.models import EmpleadoPersonal, PersonalEntregaEpp, PersonalEppItem, User
+    from app.services import personal_service as ps
+
+    with app.app_context():
+        ps.sync_empleados_from_users()
+        admin = db.session.query(User).filter(User.username == "pytest_admin").one()
+        emp = db.session.query(EmpleadoPersonal).filter(EmpleadoPersonal.user_id == admin.id).one()
+        guante = PersonalEppItem(nombre="Guante multi test", categoria="epp", activo=True)
+        anteojo = PersonalEppItem(nombre="Anteojo multi test", categoria="epp", activo=True)
+        db.session.add_all([guante, anteojo])
+        db.session.commit()
+        emp_id, g_id, a_id = emp.id, guante.id, anteojo.id
+
+    def lineas(*items):
+        data = MultiDict({
+            "empleado_id": str(emp_id), "fecha": "2026-11-30", "emp_dni": "20111222",
+            "epp_descripcion_puesto": "Puesto test", "epp_asignados": str(g_id),
+        })
+        for item_id, cant, modelo in items:
+            for k, v in (("item_id", item_id), ("talle", "9"), ("cantidad", cant), ("tipo_modelo", modelo),
+                         ("marca", "Marca"), ("certificacion", "SI"), ("prenda_anterior_devuelta", "")):
+                data.add(k, str(v))
+        return data
+
+    r = auth_client.post("/personal/epp/entregas",
+                         data=lineas((g_id, 2, "Nitrilo"), (g_id, 1, "Vaqueta"), (a_id, 1, "Claro")))
+    assert r.status_code in (302, 303)
+    # Otra más del mismo guante con las anteriores todavía sin confirmar.
+    r = auth_client.post("/personal/epp/entregas", data=lineas((g_id, 1, "Nitrilo")))
+    assert r.status_code in (302, 303)
+
+    with app.app_context():
+        entregas = db.session.query(PersonalEntregaEpp).filter(PersonalEntregaEpp.empleado_id == emp_id).all()
+        guantes = sorted((en.tipo_modelo, en.cantidad) for en in entregas if en.item_id == g_id)
+        assert guantes == [("Nitrilo", 1), ("Nitrilo", 2), ("Vaqueta", 1)]
+        assert [en.tipo_modelo for en in entregas if en.item_id == a_id] == ["Claro"]
+        assert all(en.estado == "pendiente" for en in entregas)
+
+    # Una línea incompleta no guarda ninguna.
+    with app.app_context():
+        antes = db.session.query(PersonalEntregaEpp).count()
+        ok, msg = ps.save_entrega_epp(lineas((g_id, 1, "Nitrilo"), (a_id, 1, "")), user_id=1)
+        assert ok is False and "línea 2" in msg
+        assert db.session.query(PersonalEntregaEpp).count() == antes
+
 
 
 def test_user_create_generates_legajo(auth_client, app):
