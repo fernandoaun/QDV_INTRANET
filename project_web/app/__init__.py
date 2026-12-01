@@ -252,6 +252,7 @@ def create_app() -> Flask:
     from app.web.modules.revision_direccion import bp as revision_direccion_bp
     from app.web.modules.desarrollo import bp as desarrollo_bp
     from app.web.modules.evaluacion_desempeno import bp as evaluacion_desempeno_bp
+    from app.web.modules.proveedores import bp as proveedores_bp
     from app.web.modules.capacitacion import bp as capacitacion_bp
     from app.web.modules.desvios import bp as desvios_bp
     from app.web.modules.foda import bp as foda_bp
@@ -284,6 +285,7 @@ def create_app() -> Flask:
     app.register_blueprint(revision_direccion_bp)
     app.register_blueprint(desarrollo_bp)
     app.register_blueprint(evaluacion_desempeno_bp)
+    app.register_blueprint(proveedores_bp)
     app.register_blueprint(capacitacion_bp)
     app.register_blueprint(desvios_bp)
     app.register_blueprint(foda_bp)

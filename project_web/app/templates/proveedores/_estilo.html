@@ -1,0 +1,37 @@
+<style>
+  /* Registros QDV-RG-PG-12_02 / 12_03: hoja tipo "papel", igual que los demás registros del SGI. */
+  .pv-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 8px; }
+  .pv-sheet { background: #fff; color: #000; min-width: 760px; max-width: 1100px; margin: 0 auto; padding: 14px 18px; font-family: Arial, Helvetica, sans-serif; font-size: .8rem; }
+  .pv-head { border-collapse: collapse; width: 100%; margin-bottom: 14px; }
+  .pv-head td { border: 2px solid #000; vertical-align: middle; }
+  .pv-head .logo { width: 20%; text-align: center; }
+  .pv-head .logo img { max-height: 70px; }
+  .pv-head .titulo { text-align: center; font-weight: 700; font-size: 1.15rem; }
+  .pv-head .meta { width: 24%; text-align: center; font-weight: 700; font-size: .9rem; padding: 1px 6px; }
+  .pv-tabla { border-collapse: collapse; width: 100%; margin-bottom: 12px; table-layout: fixed; }
+  .pv-tabla td, .pv-tabla th { border: 1.5px solid #333; padding: 4px 7px; vertical-align: middle; overflow-wrap: anywhere; }
+  .pv-tabla th { background: #d9d9d9; text-align: center; font-size: .74rem; }
+  .pv-tabla td.rot { font-weight: 700; background: #fafafa; }
+  .pv-tabla td.c { text-align: center; }
+  .pv-tabla td.vacia { height: 1.8rem; }
+  .pv-tabla td.firma { height: 3.2rem; }
+  .pv-tabla td.si { background: #e2f0d9; font-weight: 700; }
+  .pv-tabla a { color: inherit; }
+  .pv-estado { display: inline-block; padding: 1px 7px; border-radius: 10px; font-weight: 700; font-size: .74rem; white-space: nowrap; }
+  .pv-estado.aprobado { background: #e2f0d9; color: #1e5e20; }
+  .pv-estado.condicional { background: #fff2cc; color: #7a5b00; }
+  .pv-estado.desaprobado { background: #f8d7da; color: #842029; }
+  .pv-sheet textarea, .pv-sheet input[type=text], .pv-sheet select { font: inherit; width: 100%; border: 1px dashed #999; background: #fffbe6; padding: 3px 6px; color: #000; }
+  .pv-sheet textarea { min-height: 54px; resize: vertical; }
+  .pv-sheet input[type=radio], .pv-sheet input[type=checkbox] { width: 1.05rem; height: 1.05rem; cursor: pointer; }
+  .pv-instr { margin: 0 0 8px; line-height: 1.45; }
+  .pv-control { margin-top: 18px; }
+  @media print {
+    @page { size: A4 landscape; margin: 10mm; }
+    body * { visibility: hidden; }
+    .pv-sheet, .pv-sheet * { visibility: visible; }
+    .pv-sheet { position: absolute; left: 0; top: 0; min-width: 0; max-width: none; width: 100%; padding: 0; font-size: 7.5pt; }
+    .pv-noprint { display: none !important; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>

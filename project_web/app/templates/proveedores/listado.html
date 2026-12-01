@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "proveedores/_macros.html" import estado_badge, encabezado, control %}
+{% block title %}Listado de proveedores{% if blanco %} (en blanco){% endif %} · QDV{% endblock %}
+{% block extra_head %}{% include "proveedores/_estilo.html" %}{% endblock %}
+{% block content %}
+<div class="app-page-head">
+  <div>
+    <h1 class="app-page-title">Listado de proveedores{% if blanco %} — en blanco{% endif %}</h1>
+    <div class="text-muted small">Registro SGI {{ reg_listado.codigo }} · procedimiento PG-12{% if not blanco %} · {{ proveedores|length }} proveedor(es) · el estado lo actualiza la última evaluación{% if evaluador_designado %} · evalúa {{ evaluador_designado }}{% endif %}{% endif %}</div>
+  </div>
+  <div class="app-page-actions d-flex flex-wrap gap-2">
+    {% if puede_editar %}
+    <a class="btn btn-primary btn-sm" href="{{ url_for('proveedores.nuevo') }}"><i class="bi bi-plus-lg me-1"></i>Nuevo proveedor</a>
+    {% endif %}
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('proveedores.evaluaciones', periodo=periodo) }}"><i class="bi bi-clipboard-check me-1"></i>Evaluaciones</a>
+    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimir</button>
+  </div>
+</div>
+
+{% if not blanco %}
+<form class="d-flex flex-wrap align-items-center gap-2 mb-2 pv-noprint" method="get">
+  <label class="small text-muted" for="pv-periodo">Evaluación del año</label>
+  <select id="pv-periodo" name="periodo" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+    {% for y in periodos %}<option value="{{ y }}"{% if y == periodo %} selected{% endif %}>{{ y }}</option>{% endfor %}
+  </select>
+  {% if pendientes %}<span class="small text-danger">{{ pendientes|length }} proveedor(es) con ingresos en {{ periodo }} sin evaluar.</span>{% endif %}
+</form>
+{% if sin_proveedor %}
+<div class="alert alert-warning small pv-noprint">
+  En los ingresos de stock figuran nombres que no están asociados a ningún proveedor: <strong>{{ sin_proveedor|join(', ') }}</strong>.
+  Si son proveedores, agregalos o sumá el nombre en «Nombres en los ingresos de stock» del proveedor que corresponda; así sus entregas cuentan para la evaluación.
+</div>
+{% endif %}
+{% endif %}
+
+<div class="pv-scroll app-card p-0 mb-3">
+  <div class="pv-sheet">
+    {{ encabezado(reg_listado, url_for('static', filename='img/qdv-logo.png')) }}
+    <table class="pv-tabla">
+      <colgroup><col style="width:4%"><col style="width:17%"><col style="width:10%"><col style="width:12%"><col style="width:21%"><col style="width:6%"><col style="width:12%"><col style="width:9%"><col style="width:9%"></colgroup>
+      <tr><th>N°</th><th>RAZÓN SOCIAL</th><th>CUIT</th><th>RUBRO</th><th>PRODUCTOS / SERVICIOS</th><th>CRÍTICO</th><th>ESTADO</th><th>FECHA DEL ESTADO</th><th>ÚLTIMA EVALUACIÓN</th></tr>
+      {% for p in proveedores %}
+      {% set ult = ultima[p.id] %}
+      <tr>
+        <td class="c">{{ loop.index }}</td>
+        <td><a href="{{ url_for('proveedores.ver', proveedor_id=p.id, periodo=periodo) }}"><b>{{ p.razon_social }}</b></a></td>
+        <td class="c">{{ p.cuit or '—' }}</td>
+        <td>{{ p.rubro }}</td>
+        <td style="white-space:pre-line">{{ p.provee }}</td>
+        <td class="c">{{ 'Sí' if p.critico else 'No' }}</td>
+        <td class="c">{{ estado_badge(p.estado) }}</td>
+        <td class="c">{{ fecha_dmy(p.fecha_estado) }}</td>
+        <td class="c">
+          {% if ult %}<a href="{{ url_for('proveedores.evaluacion_ver', evaluacion_id=ult.id) }}">N° {{ ult.numero }} · {{ numero_ar(promedio(ult)) }}</a><br><span class="small">{{ fecha_dmy(ult.fecha) }}</span>{% else %}Sin evaluar{% endif %}
+          {% if p.id in pendientes %}<div class="pv-noprint mt-1">{% if puede_editar %}<a class="btn btn-sm btn-outline-danger py-0" href="{{ url_for('proveedores.evaluacion_nueva', proveedor_id=p.id, periodo=periodo) }}">Evaluar {{ periodo }}</a>{% else %}<span class="small text-danger">Falta evaluar {{ periodo }}</span>{% endif %}</div>{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      {% if blanco %}
+      {% for i in range(12) %}<tr>{% for _ in range(9) %}<td class="vacia"></td>{% endfor %}</tr>{% endfor %}
+      {% else %}
+      <tr><td colspan="9" class="c py-3">Todavía no hay proveedores en el listado.</td></tr>
+      {% endif %}
+      {% endfor %}
+    </table>
+    <p class="pv-instr small">Estado según la última evaluación (QDV-RG-PG-12_03): promedio ≥ 2,5 aprobado; de 1,5 a menos de 2,5 aprobado condicional; menor a 1,5 desaprobado. Solo se compra a proveedores aprobados o aprobados condicionales (QDV-PG-12, 5.3). Un proveedor desaprobado permanece en el listado.</p>
+    {{ control(control_cambios) }}
+  </div>
+</div>
+{% endblock %}

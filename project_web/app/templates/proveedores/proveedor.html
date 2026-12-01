@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% from "proveedores/_macros.html" import estado_badge, historial_tabla %}
+{% block title %}{{ prov.razon_social if prov else 'Nuevo proveedor' }} · Proveedores · QDV{% endblock %}
+{% block extra_head %}{% include "proveedores/_estilo.html" %}{% endblock %}
+{% macro val(clave) -%}{{ previo.get(clave, '') if previo else (prov[clave] if prov else '') }}{%- endmacro %}
+{% block content %}
+<div class="app-page-head">
+  <div>
+    <h1 class="app-page-title">{{ prov.razon_social if prov else 'Nuevo proveedor' }}{% if prov and not editar %} {{ estado_badge(prov.estado) }}{% endif %}</h1>
+    <div class="text-muted small">Listado de proveedores {{ reg_listado.codigo }} · procedimiento PG-12{% if editar %} · El estado lo cambia cada evaluación; acá se carga el estado inicial (QDV-PG-12, 5.6).{% endif %}</div>
+  </div>
+  <div class="app-page-actions d-flex flex-wrap gap-2">
+    {% if editar %}
+    <button type="submit" form="pvForm" class="btn btn-primary btn-sm">Guardar</button>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('proveedores.ver', proveedor_id=prov.id) if prov else url_for('proveedores.hub') }}">Cancelar</a>
+    {% else %}
+    {% if puede_editar %}
+    <a class="btn btn-primary btn-sm" href="{{ url_for('proveedores.evaluacion_nueva', proveedor_id=prov.id, periodo=periodo) }}"><i class="bi bi-clipboard-check me-1"></i>Evaluar</a>
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('proveedores.ver', proveedor_id=prov.id, editar=1) }}"><i class="bi bi-pencil me-1"></i>Editar</a>
+    {% endif %}
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('proveedores.ver', proveedor_id=prov.id, historial=1) }}#historial"><i class="bi bi-clock-history me-1"></i>Historial</a>
+    {% endif %}
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('proveedores.hub') }}">Listado</a>
+  </div>
+</div>
+
+{% if editar %}
+<form id="pvForm" method="post" action="{{ url_for('proveedores.ver', proveedor_id=prov.id) if prov else url_for('proveedores.nuevo') }}">
+  {% include "_csrf.html" %}
+  <div class="app-card p-3 mb-3">
+    <div class="row g-3">
+      <div class="col-md-6"><label class="form-label">Razón social *</label><input class="form-control" name="razon_social" maxlength="255" required value="{{ val('razon_social') }}"></div>
+      <div class="col-md-3"><label class="form-label">CUIT</label><input class="form-control" name="cuit" maxlength="20" placeholder="30-12345678-9" inputmode="numeric" value="{{ val('cuit') }}"></div>
+      <div class="col-md-3"><label class="form-label">Rubro *</label>
+        <select class="form-select" name="rubro" required>
+          <option value="">Elegí…</option>
+          {% for r in rubros %}<option{% if val('rubro') == r %} selected{% endif %}>{{ r }}</option>{% endfor %}
+        </select></div>
+      <div class="col-md-9"><label class="form-label">Productos o servicios que provee *</label><textarea class="form-control" name="provee" rows="2" required>{{ val('provee') }}</textarea></div>
+      <div class="col-md-3"><label class="form-label">¿Proveedor crítico?</label>
+        {% set crit = (previo.get('critico') in ('1', 'si', 'on')) if previo else (prov.critico if prov else false) %}
+        <select class="form-select" name="critico"><option value="no"{% if not crit %} selected{% endif %}>No</option><option value="si"{% if crit %} selected{% endif %}>Sí</option></select>
+        <div class="form-text">Afecta directamente la calidad, la seguridad o la continuidad (PG-12, 4).</div></div>
+      <div class="col-md-4"><label class="form-label">Contacto</label><input class="form-control" name="contacto" maxlength="255" value="{{ val('contacto') }}"></div>
+      <div class="col-md-4"><label class="form-label">Teléfono</label><input class="form-control" name="telefono" maxlength="60" value="{{ val('telefono') }}"></div>
+      <div class="col-md-4"><label class="form-label">Correo</label><input class="form-control" type="email" name="email" maxlength="255" value="{{ val('email') }}"></div>
+      <div class="col-md-4"><label class="form-label">Estado *</label>
+        <select class="form-select" name="estado" required>
+          {% for e in estados %}<option{% if val('estado') == e or (not prov and not previo and loop.first) %} selected{% endif %}>{{ e }}</option>{% endfor %}
+        </select></div>
+      <div class="col-md-4"><label class="form-label">Fecha del estado *</label>
+        <input class="form-control" name="fecha_estado" placeholder="dd/mm/aaaa" inputmode="numeric" maxlength="10" required value="{{ previo.get('fecha_estado', '') if previo else (fecha_dmy(prov.fecha_estado) if prov else '') }}"></div>
+      <div class="col-md-4"><label class="form-label">Nombres en los ingresos de stock</label>
+        <textarea class="form-control" name="nombres_stock" rows="3" placeholder="Uno por renglón">{{ val('nombres_stock') }}</textarea>
+        <div class="form-text">Cómo figura en «Marca» al ingresar stock. Con esto se cuentan sus entregas para la evaluación.{% if sin_proveedor %} Sin asociar: {{ sin_proveedor|join(', ') }}.{% endif %}</div></div>
+      <div class="col-12"><label class="form-label">Observaciones</label><textarea class="form-control" name="observaciones" rows="2">{{ val('observaciones') }}</textarea></div>
+    </div>
+  </div>
+</form>
+{% if prov and es_admin %}
+<form method="post" action="{{ url_for('proveedores.baja', proveedor_id=prov.id) }}" onsubmit="return confirm('¿Dar de baja este proveedor del listado? Queda en el historial. Un proveedor desaprobado no se da de baja: sigue en el listado como desaprobado.');">
+  {% include "_csrf.html" %}
+  <button class="btn btn-outline-danger btn-sm">Dar de baja del listado</button>
+</form>
+{% endif %}
+
+{% else %}
+<div class="app-card p-3 mb-3">
+  <div class="row g-2 small">
+    <div class="col-md-4"><span class="text-muted">CUIT:</span> {{ prov.cuit or '—' }}</div>
+    <div class="col-md-4"><span class="text-muted">Rubro:</span> {{ prov.rubro }}</div>
+    <div class="col-md-4"><span class="text-muted">Crítico:</span> {{ 'Sí' if prov.critico else 'No' }}</div>
+    <div class="col-12"><span class="text-muted">Provee:</span> <span style="white-space:pre-line">{{ prov.provee }}</span></div>
+    <div class="col-md-4"><span class="text-muted">Contacto:</span> {{ prov.contacto or '—' }}</div>
+    <div class="col-md-4"><span class="text-muted">Teléfono:</span> {{ prov.telefono or '—' }}</div>
+    <div class="col-md-4"><span class="text-muted">Correo:</span> {{ prov.email or '—' }}</div>
+    <div class="col-md-4"><span class="text-muted">Estado:</span> {{ estado_badge(prov.estado) }} desde {{ fecha_dmy(prov.fecha_estado) }}</div>
+    <div class="col-md-8"><span class="text-muted">Nombres en los ingresos de stock:</span> {{ items(prov.nombres_stock)|join(' · ') or '—' }}</div>
+    {% if prov.observaciones %}<div class="col-12"><span class="text-muted">Observaciones:</span> <span style="white-space:pre-line">{{ prov.observaciones }}</span></div>{% endif %}
+  </div>
+</div>
+
+<div class="app-card mb-3">
+  <div class="app-card-header">Evaluaciones</div>
+  <div class="table-responsive">
+    <table class="table table-app table-sm align-middle mb-0">
+      <thead><tr><th class="text-center">N°</th><th>Período</th><th>Fecha</th><th>Evaluador</th><th class="text-center">Promedio</th><th>Resultado</th><th>Firma</th></tr></thead>
+      <tbody>
+        {% for e in evaluaciones %}
+        <tr>
+          <td class="text-center"><a href="{{ url_for('proveedores.evaluacion_ver', evaluacion_id=e.id) }}">{{ e.numero }}</a></td>
+          <td>{{ e.periodo }}</td><td class="text-nowrap">{{ fecha_dmy(e.fecha) }}</td><td>{{ e.evaluador }}</td>
+          <td class="text-center">{{ numero_ar(promedio(e)) }}</td><td>{{ estado_badge(resultado(e)) }}</td>
+          <td class="small">{{ 'Firmada' if e.firma_at else 'Pendiente' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center text-muted py-3">Todavía no tiene evaluaciones.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="app-card mb-3">
+  <div class="app-card-header d-flex flex-wrap align-items-center gap-2">
+    <span>Entregas registradas en {{ periodo }}</span>
+    <form method="get" class="ms-auto"><select name="periodo" class="form-select form-select-sm" onchange="this.form.submit()">{% for y in periodos %}<option{% if y == periodo %} selected{% endif %}>{{ y }}</option>{% endfor %}</select></form>
+  </div>
+  <div class="p-3 small">
+    {% include "proveedores/_antecedentes.html" %}
+  </div>
+</div>
+{% endif %}
+
+{% if historial is not none %}{{ historial_tabla(historial, prov_campo_labels, fecha_local) }}{% endif %}
+{% endblock %}

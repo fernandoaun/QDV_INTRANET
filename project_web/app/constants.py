@@ -197,6 +197,16 @@ SGI_REGISTRO_MODULOS: dict[str, dict[str, str]] = {
         "blank_endpoint": "evaluacion_desempeno.en_blanco",
         "filled_endpoint": "evaluacion_desempeno.hub",
     },
+    "proveedores": {
+        "label": "Listado de proveedores",
+        "blank_endpoint": "proveedores.en_blanco",
+        "filled_endpoint": "proveedores.hub",
+    },
+    "proveedores_evaluacion": {
+        "label": "Evaluaciones de proveedores",
+        "blank_endpoint": "proveedores.evaluacion_en_blanco",
+        "filled_endpoint": "proveedores.evaluaciones",
+    },
     "capacitacion": {
         "label": "Registros de capacitación",
         "blank_endpoint": "capacitacion.en_blanco",

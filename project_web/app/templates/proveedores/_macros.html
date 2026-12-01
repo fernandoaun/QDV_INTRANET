@@ -1,0 +1,47 @@
+{% macro estado_badge(estado) -%}
+<span class="pv-estado {{ 'aprobado' if estado == 'Aprobado' else ('condicional' if estado == 'Aprobado condicional' else 'desaprobado') }}">{{ estado }}</span>
+{%- endmacro %}
+
+{% macro encabezado(reg, logo_url) -%}
+<table class="pv-head">
+  <tr>
+    <td class="logo" rowspan="3"><img src="{{ logo_url }}" alt="Química del Valle"></td>
+    <td class="titulo" rowspan="3">{{ reg.titulo }}</td>
+    <td class="meta">{{ reg.codigo }}</td>
+  </tr>
+  <tr><td class="meta">Rev. {{ reg.revision }}</td></tr>
+  <tr><td class="meta">Página 1 de 1</td></tr>
+</table>
+{%- endmacro %}
+
+{% macro control(control_cambios) -%}
+<table class="pv-tabla pv-control">
+  <colgroup><col style="width:16%"><col style="width:56%"><col style="width:28%"></colgroup>
+  <tr><th>REVISIÓN</th><th>DESCRIPCIÓN DE CAMBIOS</th><th>FECHA DE APROBACIÓN</th></tr>
+  {% for rv, desc, fa in control_cambios %}<tr><td class="c">{{ rv }}</td><td>{{ desc }}</td><td class="c">{{ fa }}</td></tr>{% endfor %}
+</table>
+{%- endmacro %}
+
+{% macro historial_tabla(historial, labels, fecha_local) -%}
+<div class="app-card mt-3" id="historial">
+  <div class="app-card-header">Historial de cambios</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead><tr><th>Fecha</th><th>Usuario</th><th>Campo</th><th>Antes</th><th>Después</th></tr></thead>
+      <tbody>
+        {% for c in historial %}
+        <tr>
+          <td class="small text-nowrap">{{ fecha_local(c.created_at) }}</td>
+          <td class="small">{{ c.user.username if c.user else '—' }}</td>
+          <td class="small">{{ labels.get(c.campo, c.campo) }}</td>
+          <td class="small text-muted" style="max-width:24rem;white-space:pre-line">{{ c.antes or '' }}</td>
+          <td class="small" style="max-width:24rem;white-space:pre-line">{{ c.despues or '' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center text-muted py-3">Sin cambios registrados.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{%- endmacro %}

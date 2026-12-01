@@ -39,6 +39,7 @@ from app.models.revision_direccion import RevisionDireccion, RevisionDireccionCa
 from app.models.mant_checklist import MantChecklist, MantChecklistRegistro
 from app.models.desarrollo import DesarrolloCambio, DesarrolloHistorial, DesarrolloProduccion
 from app.models.evaluacion_desempeno import EvaluacionDesempeno, EvaluacionDesempenoCambio
+from app.models.proveedores import EvaluacionProveedor, Proveedor, ProveedorCambio
 from app.models.capacitacion import Capacitacion, CapacitacionCambio
 from app.models.desvios import Desvio, DesvioCambio
 from app.models.foda import Foda, FodaCambio
@@ -156,6 +157,9 @@ __all__ = [
     "DesarrolloHistorial",
     "EvaluacionDesempeno",
     "EvaluacionDesempenoCambio",
+    "EvaluacionProveedor",
+    "Proveedor",
+    "ProveedorCambio",
     "Capacitacion",
     "CapacitacionCambio",
     "Desvio",

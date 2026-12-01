@@ -1,0 +1,18 @@
+{# Necesita: ant (svc.antecedentes), periodo / periodo_sel, fecha_dmy #}
+{% set per = periodo_sel if periodo_sel is defined else periodo %}
+{% if ant.ingresos %}
+<p class="mb-2">{{ ant.ingresos }} ingreso(s) de stock entre el {{ ant.primera.split('-')|reverse|join('/') }} y el {{ ant.ultima.split('-')|reverse|join('/') }}:</p>
+<ul class="mb-2">
+  {% for d in ant.productos %}<li>{{ d.producto }}: {{ d.ingresos }} ingreso(s), {{ '%g'|format(d.cantidad) }} {{ d.unidad }}</li>{% endfor %}
+</ul>
+{% else %}
+<p class="mb-2">Sin ingresos de stock en {{ per }} con los nombres asociados a este proveedor.</p>
+{% endif %}
+{% if ant.desvios %}
+<p class="mb-1">Reportes de NC, PNC y OM de {{ per }} que lo nombran:</p>
+<ul class="mb-0">
+  {% for d in ant.desvios %}<li><a href="{{ url_for('desvios.ver', desvio_id=d.id) }}">N° {{ d.numero }}</a> · {{ fecha_dmy(d.fecha) }} · {{ d.clasificacion }} · {{ d.estado }} — {{ d.descripcion|truncate(120) }}</li>{% endfor %}
+</ul>
+{% else %}
+<p class="mb-0">Ningún reporte de NC, PNC u OM de {{ per }} lo nombra.</p>
+{% endif %}

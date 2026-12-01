@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% from "proveedores/_macros.html" import estado_badge, encabezado, control, historial_tabla %}
+{% block title %}Evaluación de proveedor{% if ev %} N° {{ ev.numero }}{% elif blanco %} (en blanco){% else %} nueva{% endif %} · QDV{% endblock %}
+{% block extra_head %}{% include "proveedores/_estilo.html" %}{% endblock %}
+{% block content %}
+{% set pv = previo if previo else none %}
+{% set p = puntajes(ev) %}
+<div class="app-page-head">
+  <div>
+    <h1 class="app-page-title">Evaluación de proveedor{% if ev %} N° {{ ev.numero }} — {{ ev.proveedor.razon_social }}{% elif blanco %} — en blanco{% else %} — nueva{% endif %}</h1>
+    <div class="text-muted small">Registro SGI {{ reg_evaluacion.codigo }} · procedimiento PG-12{% if editar %} · Todos los campos son obligatorios. El promedio y el resultado se calculan solos y actualizan el estado en el listado. Las acciones pasan al Plan de acción.{% if ev and ev.firma_at %} Si cambiás algo, la firma se anula.{% endif %}{% endif %}</div>
+  </div>
+  <div class="app-page-actions d-flex flex-wrap gap-2">
+    {% if editar %}
+    <button type="submit" form="evForm" class="btn btn-primary btn-sm">Guardar</button>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('proveedores.evaluacion_ver', evaluacion_id=ev.id) if ev else url_for('proveedores.evaluaciones') }}">Cancelar</a>
+    {% else %}
+    {% if puede_firmar %}<button type="submit" form="evFirmar" class="btn btn-success btn-sm"><i class="bi bi-pen me-1"></i>Firmar</button>{% endif %}
+    {% if ev and puede_editar %}<a class="btn btn-primary btn-sm" href="{{ url_for('proveedores.evaluacion_ver', evaluacion_id=ev.id, editar=1) }}"><i class="bi bi-pencil me-1"></i>Editar</a>{% endif %}
+    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimir</button>
+    {% if ev %}<a class="btn btn-outline-secondary btn-sm" href="{{ url_for('proveedores.evaluacion_ver', evaluacion_id=ev.id, historial=1) }}#historial"><i class="bi bi-clock-history me-1"></i>Historial</a>{% endif %}
+    {% endif %}
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('proveedores.evaluaciones') }}">Todas las evaluaciones</a>
+  </div>
+</div>
+
+<form id="evForm" method="post" action="{{ url_for('proveedores.evaluacion_ver', evaluacion_id=ev.id) if ev else url_for('proveedores.evaluacion_nueva') }}">
+{% if editar %}{% include "_csrf.html" %}{% endif %}
+<div class="pv-scroll app-card p-0 mb-3">
+  <div class="pv-sheet">
+    {{ encabezado(reg_evaluacion, url_for('static', filename='img/qdv-logo.png')) }}
+
+    {% set prov_id = (pv.get('proveedor_id') if pv else (prov.id|string if prov else '')) %}
+    <table class="pv-tabla">
+      <colgroup><col style="width:17%"><col style="width:33%"><col style="width:17%"><col style="width:33%"></colgroup>
+      <tr>
+        <td class="rot">Proveedor:</td>
+        <td>{% if editar %}
+          <select name="proveedor_id" id="ev-proveedor" required aria-label="Proveedor">
+            <option value="">Elegí del listado…</option>
+            {% for x in proveedores %}<option value="{{ x.id }}"{% if prov_id == x.id|string %} selected{% endif %}>{{ x.razon_social }}</option>{% endfor %}
+          </select>
+          {% elif prov %}<a href="{{ url_for('proveedores.ver', proveedor_id=prov.id) }}"><b>{{ prov.razon_social }}</b></a>{% endif %}</td>
+        <td class="rot">Rubro / crítico:</td>
+        <td>{% if prov %}{{ prov.rubro }} · {{ 'Crítico' if prov.critico else 'No crítico' }}{% endif %}</td>
+      </tr>
+      <tr>
+        <td class="rot">Período evaluado:</td>
+        <td>{% if editar %}
+          {% set per = pv.get('periodo') if pv else periodo_sel %}
+          <select name="periodo" id="ev-periodo" required aria-label="Período evaluado">
+            {% for y in periodos %}<option{% if per == y %} selected{% endif %}>{{ y }}</option>{% endfor %}
+            {% if ev and ev.periodo not in periodos %}<option selected>{{ ev.periodo }}</option>{% endif %}
+          </select>
+          {% elif ev %}Año {{ ev.periodo }}{% endif %}</td>
+        <td class="rot">Fecha de evaluación:</td>
+        <td>{% if editar %}<input type="text" name="fecha" placeholder="dd/mm/aaaa" inputmode="numeric" maxlength="10" required value="{{ pv.get('fecha', '') if pv else (fecha_dmy(ev.fecha) if ev else '') }}" aria-label="Fecha de evaluación">{% elif ev %}{{ fecha_dmy(ev.fecha) }}{% endif %}</td>
+      </tr>
+      <tr>
+        <td class="rot">Evaluador:</td>
+        <td>{% if editar %}<input type="text" name="evaluador" maxlength="255" required value="{{ pv.get('evaluador', '') if pv else (ev.evaluador if ev else evaluador_designado) }}" aria-label="Evaluador">{% elif ev %}{{ ev.evaluador }}{% endif %}</td>
+        <td class="rot">Firma del evaluador:</td>
+        <td class="firma">{% if ev %}{{ firma_texto(ev) }}{% endif %}</td>
+      </tr>
+    </table>
+
+    {% if ant and not blanco %}
+    <div class="pv-noprint app-card p-2 mb-3" style="background:#f6f8fa">
+      <div class="fw-bold mb-1">Lo que registra el sistema de {{ prov.razon_social }} en {{ periodo_sel }} (para fundamentar los puntajes)</div>
+      {% include "proveedores/_antecedentes.html" %}
+    </div>
+    {% elif editar %}
+    <p class="pv-noprint small text-muted">Elegí el proveedor y el período y tocá «Ver antecedentes» para ver sus ingresos de stock y los reportes de NC del período.
+      <button type="button" class="btn btn-sm btn-outline-secondary py-0" id="ev-antecedentes">Ver antecedentes</button></p>
+    {% endif %}
+
+    <p class="pv-instr">Puntúe cada criterio de 1 a 3:
+      {% for n, nombre, desc in escala %}<b>{{ n }} {{ nombre }}</b>: {{ desc }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+    <table class="pv-tabla" id="ev-puntajes">
+      <colgroup><col style="width:22%"><col style="width:48%"><col style="width:10%"><col style="width:10%"><col style="width:10%"></colgroup>
+      <tr><th>CRITERIO</th><th>QUÉ SE EVALÚA</th>{% for n, nombre, _ in escala %}<th>{{ n }}<br>{{ nombre|upper }}</th>{% endfor %}</tr>
+      {% for k, nombre, desc in criterios %}
+      {% set sel = (pv.get(k)|int if pv and pv.get(k) else p.get(k)) %}
+      <tr>
+        <td class="rot">{{ nombre }}</td>
+        <td>{{ desc }}</td>
+        {% for n, nn, _ in escala %}
+        <td class="c {{ 'si' if sel == n and not editar }}">{% if editar %}<input type="radio" name="{{ k }}" value="{{ n }}"{% if sel == n %} checked{% endif %} required aria-label="{{ nombre }}: {{ n }} {{ nn }}">{% elif sel == n %}X{% endif %}</td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+      <tr>
+        <td class="rot" colspan="2" style="text-align:right">PROMEDIO:</td>
+        <td class="c fw-bold" colspan="3" id="ev-promedio">{{ numero_ar(promedio(ev)) }}</td>
+      </tr>
+    </table>
+
+    {% set res = resultado(ev) %}
+    <table class="pv-tabla" id="ev-resultados">
+      <tr>
+        <td class="c" data-min="2.5" data-res="Aprobado">Promedio ≥ 2,5<br><b>APROBADO</b> <span class="caja">[{{ ' X ' if res == 'Aprobado' else '   ' }}]</span></td>
+        <td class="c" data-min="1.5" data-res="Aprobado condicional">≥ 1,5 y &lt; 2,5<br><b>APROBADO CONDICIONAL</b> <span class="caja">[{{ ' X ' if res == 'Aprobado condicional' else '   ' }}]</span><br><span class="small">Se comunica al proveedor y se hace seguimiento.</span></td>
+        <td class="c" data-min="0" data-res="Desaprobado">&lt; 1,5<br><b>DESAPROBADO</b> <span class="caja">[{{ ' X ' if res == 'Desaprobado' else '   ' }}]</span><br><span class="small">Se suspenden las compras y se buscan alternativas.</span></td>
+      </tr>
+    </table>
+
+    <table class="pv-tabla">
+      <tr><td class="rot">Fundamento de los puntajes (entregas, desvíos, reclamos y su respuesta, documentación faltante):</td></tr>
+      <tr><td>{% if editar %}<textarea name="fundamento" required aria-label="Fundamento de los puntajes">{{ pv.get('fundamento', '') if pv else (ev.fundamento if ev else '') }}</textarea>{% elif ev %}<div style="white-space:pre-line">{{ ev.fundamento }}</div>{% else %}<div class="vacia" style="height:4rem"></div>{% endif %}</td></tr>
+    </table>
+
+    {% set acs = acciones(ev) %}
+    {% set en_plan = plan_numeros(ev) %}
+    {% set na = [acs|length + (2 if editar else 0), filas_acciones]|max if (editar or blanco) else acs|length %}
+    <table class="pv-tabla">
+      <colgroup><col style="width:56%"><col style="width:26%"><col style="width:18%"></colgroup>
+      <tr><th>ACCIONES (comunicación al proveedor, plan de mejora, seguimiento, suspensión)</th><th>RESPONSABLE</th><th>FECHA</th></tr>
+      {% for i in range(na) %}
+      {% set a = acs[i] if i < acs|length else {} %}
+      <tr>
+        {% if editar %}
+        <td><input type="text" name="acc_accion_{{ i }}" maxlength="255" value="{{ pv.get('acc_accion_%d'|format(i), '') if pv else (a.accion or '') }}" aria-label="Acción {{ i + 1 }}">{% if a.plan_accion_id %}<input type="hidden" name="acc_plan_{{ i }}" value="{{ a.plan_accion_id }}">{% endif %}</td>
+        <td><input type="text" name="acc_responsable_{{ i }}" maxlength="255" value="{{ pv.get('acc_responsable_%d'|format(i), '') if pv else (a.responsable or '') }}" aria-label="Responsable {{ i + 1 }}"></td>
+        <td><input type="text" name="acc_fecha_{{ i }}" placeholder="dd/mm/aaaa" inputmode="numeric" maxlength="10" value="{{ pv.get('acc_fecha_%d'|format(i), '') if pv else (a.fecha or '') }}" aria-label="Fecha {{ i + 1 }}"></td>
+        {% else %}
+        <td class="vacia">{{ a.accion }}{% if a.plan_accion_id in en_plan %} <a class="small pv-noprint" href="{{ url_for('plan_accion.ver', accion_id=a.plan_accion_id) }}">Plan de acción N° {{ en_plan[a.plan_accion_id] }}</a>{% endif %}</td><td>{{ a.responsable }}</td><td class="c">{{ a.fecha }}</td>
+        {% endif %}
+      </tr>
+      {% else %}
+      <tr><td colspan="3" class="c">Sin acciones: proveedor aprobado.</td></tr>
+      {% endfor %}
+    </table>
+    {% if editar %}<input type="hidden" name="acc_filas" value="{{ na }}">
+    <p class="pv-noprint small text-muted">Si el resultado no es «aprobado», cargá al menos una acción. Dejá vacíos los renglones que no uses.</p>{% endif %}
+
+    {{ control(control_cambios) }}
+  </div>
+</div>
+</form>
+
+{% if puede_firmar %}
+<form id="evFirmar" method="post" action="{{ url_for('proveedores.evaluacion_firmar', evaluacion_id=ev.id) }}">{% include "_csrf.html" %}</form>
+{% endif %}
+
+{% if ev and editar and es_admin %}
+<form method="post" action="{{ url_for('proveedores.evaluacion_baja', evaluacion_id=ev.id) }}" onsubmit="return confirm('¿Dar de baja esta evaluación? Deja de listarse, queda en el historial y el estado del proveedor vuelve al de su evaluación anterior.');">
+  {% include "_csrf.html" %}
+  <button class="btn btn-outline-danger btn-sm">Dar de baja la evaluación</button>
+</form>
+{% endif %}
+
+{% if historial is not none %}{{ historial_tabla(historial, prov_campo_labels, fecha_local) }}{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if editar %}
+<script>
+(function () {
+  "use strict";
+  var form = document.getElementById("evForm");
+  var claves = [{% for k, _, _ in criterios %}"{{ k }}"{% if not loop.last %}, {% endif %}{% endfor %}];
+  function recalcular() {
+    var suma = 0, hechos = 0;
+    claves.forEach(function (k) {
+      var r = form.querySelector('input[name="' + k + '"]:checked');
+      if (r) { suma += Number(r.value); hechos++; }
+    });
+    var prom = hechos === claves.length ? suma / claves.length : null;
+    document.getElementById("ev-promedio").textContent = prom === null ? (hechos ? "faltan " + (claves.length - hechos) : "") : prom.toFixed(2).replace(".", ",");
+    var marcado = false;
+    form.querySelectorAll("#ev-resultados [data-min]").forEach(function (td) {
+      var si = prom !== null && !marcado && prom >= Number(td.dataset.min);
+      if (si) marcado = true;
+      td.classList.toggle("si", si);
+      td.querySelector(".caja").textContent = si ? "[ X ]" : "[    ]";
+    });
+  }
+  form.addEventListener("change", function (e) { if (claves.indexOf(e.target.name) !== -1) recalcular(); });
+  recalcular();
+  var btn = document.getElementById("ev-antecedentes");
+  if (btn) btn.addEventListener("click", function () {
+    var prov = document.getElementById("ev-proveedor").value, per = document.getElementById("ev-periodo").value;
+    if (!prov) { alert("Elegí primero el proveedor."); return; }
+    window.location = "{{ url_for('proveedores.evaluacion_nueva') }}?proveedor_id=" + encodeURIComponent(prov) + "&periodo=" + encodeURIComponent(per);
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

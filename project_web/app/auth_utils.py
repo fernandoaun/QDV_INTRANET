@@ -579,6 +579,11 @@ def page_can_edit_effective(user: User | None, endpoint: str | None, session: ob
         ep = (endpoint or "").strip()
         if ep == "personal.vacaciones" and user_can_gestionar_vacaciones(user):
             return True
+        if ep.startswith("proveedores."):
+            # El evaluador designado de proveedores (PG-12) carga aunque su perfil sea de solo lectura.
+            from app.services.proveedores_service import puede_editar
+
+            return puede_editar(user)
         return False
     if not user_can_edit_endpoint(user, endpoint):
         return False
@@ -650,6 +655,10 @@ def user_can_edit_endpoint(user: User | None, endpoint: str | None) -> bool:
         from app.user_roles import user_is_responsable_laboratorio
 
         return user_can_edit_sgi_documentos(user) or user_is_responsable_laboratorio(user)
+    if ep.startswith("proveedores."):
+        from app.services.proveedores_service import puede_editar
+
+        return puede_editar(user)
     if ep.startswith(("objetivos.", "fichas.", "perfiles_puesto.", "plan_accion.", "solicitud_cambio.", "minuta_reunion.", "revision_direccion.", "evaluacion_desempeno.", "capacitacion.", "desvios.", "foda.", "matriz_legal.", "matriz_riesgos.")):
         return user_can_edit_sgi_documentos(user)
     if ep.startswith("mantenimiento.checklist") and ep != "mantenimiento.checklist_configurar":

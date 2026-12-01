@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "proveedores/_macros.html" import estado_badge %}
+{% block title %}Evaluaciones de proveedores · QDV{% endblock %}
+{% block extra_head %}{% include "proveedores/_estilo.html" %}{% endblock %}
+{% block content %}
+<div class="app-page-head">
+  <div>
+    <h1 class="app-page-title">Evaluaciones de proveedores</h1>
+    <div class="text-muted small">Registro SGI {{ reg_evaluacion.codigo }} · procedimiento PG-12 · {{ evaluaciones|length }} evaluación(es) · una por proveedor y por año{% if evaluador_designado %} · evalúa {{ evaluador_designado }}{% endif %}</div>
+  </div>
+  <div class="app-page-actions d-flex flex-wrap gap-2">
+    {% if puede_editar %}<a class="btn btn-primary btn-sm" href="{{ url_for('proveedores.evaluacion_nueva', periodo=periodo) }}"><i class="bi bi-plus-lg me-1"></i>Nueva evaluación</a>{% endif %}
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('proveedores.hub', periodo=periodo) }}">Listado de proveedores</a>
+  </div>
+</div>
+
+<div class="app-card mb-3">
+  <div class="app-card-header d-flex flex-wrap align-items-center gap-2">
+    <span>Pendientes de evaluar en</span>
+    <form method="get"><select name="periodo" class="form-select form-select-sm" onchange="this.form.submit()">{% for y in periodos %}<option{% if y == periodo %} selected{% endif %}>{{ y }}</option>{% endfor %}</select></form>
+    <span class="small text-muted">proveedores con ingresos de stock en el año y sin evaluación</span>
+  </div>
+  <div class="p-3">
+    {% for p in pendientes %}
+    {% if puede_editar %}<a class="btn btn-sm btn-outline-danger me-1 mb-1" href="{{ url_for('proveedores.evaluacion_nueva', proveedor_id=p.id, periodo=periodo) }}">{{ p.razon_social }}{% if p.critico %} · crítico{% endif %}</a>
+    {% else %}<span class="badge text-bg-light border me-1 mb-1">{{ p.razon_social }}</span>{% endif %}
+    {% else %}
+    <span class="small text-success">No hay proveedores pendientes de evaluar en {{ periodo }}.</span>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="app-card">
+  <div class="table-responsive">
+    <table class="table table-app align-middle mb-0">
+      <thead><tr><th class="text-center">N°</th><th>Fecha</th><th>Proveedor</th><th>Período</th><th>Evaluador</th><th class="text-center">Promedio</th><th>Resultado</th><th>Firma</th><th class="text-end"></th></tr></thead>
+      <tbody>
+        {% for e in evaluaciones %}
+        <tr>
+          <td class="text-center fw-semibold">{{ e.numero }}</td>
+          <td class="small text-nowrap">{{ fecha_dmy(e.fecha) }}</td>
+          <td class="fw-semibold"><a class="text-decoration-none" href="{{ url_for('proveedores.evaluacion_ver', evaluacion_id=e.id) }}">{{ e.proveedor.razon_social }}</a></td>
+          <td class="small">{{ e.periodo }}</td>
+          <td class="small">{{ e.evaluador }}</td>
+          <td class="text-center small">{{ numero_ar(promedio(e)) }}</td>
+          <td>{{ estado_badge(resultado(e)) }}</td>
+          <td class="small">{{ 'Firmada' if e.firma_at else 'Pendiente' }}</td>
+          <td class="text-end text-nowrap"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('proveedores.evaluacion_ver', evaluacion_id=e.id) }}">Ver</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-4">Todavía no hay evaluaciones de proveedores cargadas.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
