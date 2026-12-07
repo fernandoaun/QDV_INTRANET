@@ -221,7 +221,7 @@ def take_shift():
     assert u is not None
     pending = sh.get_pending_handover()
     if pending is not None:
-        if int(pending.outgoing_user_id) == int(u.id):
+        if sh.es_propia_entrega(pending, u) and not sh.puede_rerecepcionar_propia(pending):
             flash("No podés recepcionar tu propia entrega de turno.", "danger")
             return redirect(url_for("produccion.hub"))
         return redirect(url_for("shift.receive_handover", handover_id=pending.id))
@@ -297,7 +297,8 @@ def receive_handover(handover_id: int):
     if ho is None or ho.status != sh.HANDOVER_PENDING:
         flash("Entrega de turno no encontrada o ya recepcionada.", "danger")
         return redirect(url_for("shift.historial"))
-    if int(ho.outgoing_user_id) == int(u.id):
+    rerecepcion_propia = sh.es_propia_entrega(ho, u)
+    if rerecepcion_propia and not sh.puede_rerecepcionar_propia(ho):
         flash("No podés recepcionar tu propia entrega.", "danger")
         return redirect(url_for("produccion.hub"))
     pending = sh.get_pending_handover()
@@ -332,6 +333,8 @@ def receive_handover(handover_id: int):
         laboratoristas=sh.list_active_laboratorista_users(),
         mov_hipo=mov,
         mov_hipo_texto=texto_movimientos_desde_entrega(mov) if mov else "",
+        rerecepcion_propia=rerecepcion_propia,
+        nota_rerecepcion_propia=sh.NOTA_RERECEPCION_PROPIA,
     )
 
 

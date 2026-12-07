@@ -625,6 +625,28 @@ def persist_forced_handover(form: Any, actor: User, sess: ShiftSession, now_iso:
     return ho
 
 
+# Si nadie recibió la entrega en este tiempo, el mismo operador que la dejó puede volver a recepcionarla.
+HORAS_RERECEPCION_PROPIA = 7
+NOTA_RERECEPCION_PROPIA = (
+    "Lo vuelve a recepcionar el mismo operador que lo entregó porque el operador siguiente no recibió su turno "
+    f"(pasaron más de {HORAS_RERECEPCION_PROPIA} horas desde la entrega)."
+)
+
+
+def es_propia_entrega(ho: ShiftHandover, user: User) -> bool:
+    return int(ho.outgoing_user_id) == int(user.id)
+
+
+def puede_rerecepcionar_propia(ho: ShiftHandover, now_iso: str | None = None) -> bool:
+    """True si la entrega lleva más de HORAS_RERECEPCION_PROPIA horas sin que nadie la reciba."""
+    try:
+        entregado = datetime.fromisoformat(str(ho.handed_over_at_iso))
+        ahora = datetime.fromisoformat(now_iso or now_local_iso())
+    except (TypeError, ValueError):
+        return False
+    return (ahora - entregado).total_seconds() > HORAS_RERECEPCION_PROPIA * 3600
+
+
 def _litros(v: float | None) -> str:
     return f"{float(v or 0):,.0f}".replace(",", ".")
 
@@ -654,6 +676,11 @@ def persist_handover_reception(
     if mode not in (RECEPTION_ACCEPTED, RECEPTION_WITH_OBS):
         raise ValueError("Elegí cómo recepcionás el turno.")
     notes = (form.get("reception_notes") or "").strip()
+    if es_propia_entrega(ho, user):
+        if not puede_rerecepcionar_propia(ho):
+            raise ValueError("No podés recepcionar tu propia entrega de turno.")
+        mode = RECEPTION_WITH_OBS
+        notes = f"{NOTA_RERECEPCION_PROPIA}\n{notes}" if notes else NOTA_RERECEPCION_PROPIA
     stock_corregido = _parse_stock_corregido(form.get("stock_corregido"), ho.hypochlorite_stock_liters)
     if stock_corregido is not None:
         # Corregir el stock es recibir con observaciones: queda escrito qué se cambió.

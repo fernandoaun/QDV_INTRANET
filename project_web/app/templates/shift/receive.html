@@ -8,6 +8,13 @@
   </div>
 </div>
 
+{% if rerecepcion_propia %}
+<div class="alert alert-warning">
+  Esta entrega la dejaste vos y nadie la recibió. Podés volver a recepcionarla: queda registrado con observaciones
+  «{{ nota_rerecepcion_propia }}»
+</div>
+{% endif %}
+
 <div class="app-card mb-3">
   <div class="app-card-header">Parte dejado por {{ detail.outgoing_operator_display or detail.outgoing_name or detail.outgoing_username }}</div>
   <div class="app-card-body small">

@@ -257,3 +257,48 @@ def test_cierre_olvidado_con_stock_bajo_vuelve_a_preguntar(app, client, turno_ab
     client.post("/operacion/turno/cerrar-olvidado", data={**data, "stock_confirmado": "934"})
     with app.app_context():
         assert db.session.query(ShiftHandover).one().hypochlorite_stock_liters == 934
+
+
+def _entrega_propia(app, turno_abierto, handed_over_at: str) -> int:
+    from app.extensions import db
+    from app.models import ShiftSession, User
+    from app.services import shift_handover_service as sh
+
+    with app.app_context():
+        op = db.session.get(User, turno_abierto["op_id"])
+        s = db.session.get(ShiftSession, turno_abierto["session_id"])
+        sh.persist_handover_submission({"hypochlorite_stock_liters": "9000"}, op, s, [], handed_over_at)
+        return int(sh.get_pending_handover().id)
+
+
+def test_no_recibe_su_propia_entrega_reciente(app, client, turno_abierto, monkeypatch):
+    from app.services import shift_handover_service as sh
+
+    hid = _entrega_propia(app, turno_abierto, "2026-10-08T07:00:00")
+    monkeypatch.setattr(sh, "now_local_iso", lambda: "2026-10-08T13:00:00")
+    _login(client, "pt_op_olvido", "x1")
+    r = client.get(f"/operacion/turno/recibir/{hid}")
+    assert r.status_code in (302, 303)
+
+
+def test_vuelve_a_recibir_su_entrega_tras_7_horas(app, client, turno_abierto, monkeypatch):
+    from app.extensions import db
+    from app.models import ShiftHandover
+    from app.services import shift_handover_service as sh
+
+    hid = _entrega_propia(app, turno_abierto, "2026-10-08T07:00:00")
+    monkeypatch.setattr(sh, "now_local_iso", lambda: "2026-10-08T14:30:00")
+    _login(client, "pt_op_olvido", "x1")
+    page = client.get(f"/operacion/turno/recibir/{hid}")
+    assert page.status_code == 200
+    assert "nadie la recibió" in page.get_data(as_text=True)
+    r = client.post(f"/operacion/turno/recibir/{hid}", data={
+        "csrf_token": _csrf(page.get_data(as_text=True)), "confirm_read": "1",
+        "reception_mode": "accepted", "with_laboratorist": "no",
+    })
+    assert r.status_code in (302, 303)
+    with app.app_context():
+        ho = db.session.get(ShiftHandover, hid)
+        assert ho.status == "received" and ho.reception_status == "accepted_with_observations"
+        assert "operador siguiente no recibió su turno" in ho.reception_notes
+        assert sh.get_open_shift_session().user_id == turno_abierto["op_id"]
